@@ -12,9 +12,10 @@
     color-scheme:light dark;
     --bg:#eef6fb; --surface:#ffffff; --text:#173a5e; --dim:#52708f; --border:#cfdfec;
     --star:#f5a623; --good:#178a50; --hint-bg:#fff4dd; --hint-text:#7a5410; --radius:20px;
+    --focus-bg:rgba(255,213,79,.38); --focus-border:#d99a00;
   }
   @media (prefers-color-scheme:dark){
-    :root{--bg:#0d2136;--surface:#17334d;--text:#eaf4fc;--dim:#a8c2da;--border:#2c4f70;--star:#ffb63d;--good:#5fd68f;--hint-bg:#453311;--hint-text:#ffd98a}
+    :root{--bg:#0d2136;--surface:#17334d;--text:#eaf4fc;--dim:#a8c2da;--border:#2c4f70;--star:#ffb63d;--good:#5fd68f;--hint-bg:#453311;--hint-text:#ffd98a;--focus-bg:rgba(255,213,79,.30);--focus-border:#ffd54f}
   }
   *{box-sizing:border-box}
   html{-webkit-text-size-adjust:100%}
@@ -43,9 +44,22 @@
   .colop .row{display:grid}
   .colop .cell{border-radius:.75rem;padding:.05em 0;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
   .colop .rule{height:.375rem;border-radius:999px;margin:.15em 0}
-  .slot{display:flex;align-items:center;justify-content:center;width:2.75rem;height:3.5rem;border-radius:.75rem;
-    border:3px dashed var(--border);font-family:"Baloo 2",ui-rounded,"SF Pro Rounded",system-ui,"Segoe UI",Roboto,sans-serif;font-size:2.25rem;font-weight:700;font-variant-numeric:tabular-nums}
-  @media(min-width:640px){.slot{width:3.5rem}}
+  .opgrid{--cell:2.9rem;display:grid;justify-content:center;align-items:center;column-gap:.375rem;row-gap:.3rem}
+  @media(min-width:640px){.opgrid{--cell:3.5rem}}
+  .opgrid.learn{--cell:2.6rem}
+  .opdigit{font-family:"Baloo 2",ui-rounded,"SF Pro Rounded",system-ui,"Segoe UI",Roboto,sans-serif;font-size:2.75rem;line-height:1.1;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+  @media(min-width:640px){.opdigit{font-size:3.25rem}}
+  .opgrid.learn .opdigit{font-size:2.4rem}
+  .oplabel{display:flex;align-items:center;justify-content:flex-end;padding-right:.15rem;
+    font-family:"Baloo 2",ui-rounded,"SF Pro Rounded",system-ui,"Segoe UI",Roboto,sans-serif;font-weight:800;color:var(--world,var(--text))}
+  .oplabel.sign{font-size:2.5rem;line-height:1}
+  .oplabel.word{font-size:1rem}
+  .oprule{grid-column:1/-1;height:.375rem;border-radius:999px;margin:.15rem 0;background:var(--world,var(--border))}
+  .slot{display:flex;align-items:center;justify-content:center;width:100%;height:3.5rem;padding:0;border-radius:.75rem;
+    border:3px dashed var(--border);background:transparent;font-family:"Baloo 2",ui-rounded,"SF Pro Rounded",system-ui,"Segoe UI",Roboto,sans-serif;font-size:2.25rem;font-weight:700;font-variant-numeric:tabular-nums}
+  .slot.filled{border:3px solid var(--world,var(--border))}
+  .slot.fixed{border:3px solid var(--border);background:var(--bg);color:var(--dim)}
+  .slot.focused{border:3px dashed var(--focus-border);background:var(--focus-bg)}
   .key{min-height:3.5rem;border-radius:1rem;background:var(--surface);box-shadow:0 1px 3px rgba(10,40,70,.10);
     font-family:"Baloo 2",ui-rounded,"SF Pro Rounded",system-ui,"Segoe UI",Roboto,sans-serif;font-size:1.875rem;font-weight:700;transition:transform .1s}
   .key:active{transform:scale(.95)}
@@ -122,7 +136,7 @@ var app = document.getElementById("app");
 var view = { kind:"home" };
 var learnIndex = 0;
 var confirmReset = false;
-var round = null; /* {info, level, questions, index, input, attempts, feedback, hint, stars, finished, counted} */
+var round = null; /* {info, level, questions, index, rows, cells, width, focus, wrongRow, attempts, feedback, hint, stars, finished, counted} */
 
 function render(){
   if (view.kind === "home") renderHome();
@@ -268,6 +282,27 @@ function columnOp(a, b, sign, color, result, highlight, big, showResult){
 }
 
 /* ------------------------------- Aprender ------------------------------- */
+/* Ejemplo en columna de una multiplicación por dos cifras, con sus dos
+   filas parciales y la fila de la suma, igual que en el juego. */
+function twoDigitVisual(color){
+  function row(label, cls, cells){
+    var h = '<span aria-hidden="true" class="oplabel ' + cls + '">' + label + '</span>';
+    cells.forEach(function(d){
+      h += '<span aria-hidden="true" class="opdigit">' + (d || "&nbsp;") + '</span>';
+    });
+    return h;
+  }
+  return '<div class="opgrid learn" style="--world:' + color + ';grid-template-columns:3.4rem repeat(3,var(--cell))"'
+    + ' role="img" aria-label="23 por 14: en la primera fila 92, en la segunda fila 230 y en la fila de la suma 322">'
+    + row("", "", ["", "2", "3"])
+    + row("×", "sign", ["", "1", "4"])
+    + '<div aria-hidden="true" class="oprule"></div>'
+    + row("", "", ["", "9", "2"])
+    + row("+", "sign", ["2", "3", "0"])
+    + '<div aria-hidden="true" class="oprule"></div>'
+    + row("Suma", "word", ["3", "2", "2"])
+    + '</div>';
+}
 function learnCards(info){
   var c = info.color;
   if (info.id === "sumas") return [
@@ -319,10 +354,8 @@ function learnCards(info){
       text:"Centenas: 2 × 3 = 6, más la que nos llevábamos: 6 + 1 = 7. Resultado: 702. ¡Ya está!",
       visual:columnOp(234, 3, "×", c, "702", 2) },
     { title:"Multiplicar por dos cifras",
-      text:"Para 23 × 14 lo hacemos en dos pasos. Primero 23 × 4 = 92. Después 23 × 10 = 230 (fíjate en el cero). Al final sumamos: 92 + 230 = 322.",
-      visual:'<div class="display" style="display:flex;flex-direction:column;align-items:center;gap:.25rem;font-size:1.875rem;font-weight:700" role="img" aria-label="23 por 4 son 92, 23 por 10 son 230, y 92 más 230 son 322">'
-        + '<p style="margin:0">23 × 4 = 92</p><p style="margin:0">23 × 10 = 230</p>'
-        + '<p style="margin:0;color:' + c + '">92 + 230 = 322</p></div>' }
+      text:"Para 23 × 14 escribimos dos filas. En la primera fila, 23 × 4 = 92. En la segunda fila, 23 × 10 = 230, con el cero ya puesto. Después sumamos las dos filas en la última: 92 + 230 = 322.",
+      visual:twoDigitVisual(c) }
   ];
 }
 
@@ -387,7 +420,9 @@ function makeQuestion(world, level){
   }
   if (level === 1) { a = rand(2, 9); b = rand(2, 9); return { a:a, b:b, answer:a * b }; }
   if (level === 2) { a = Math.random() < 0.6 ? rand(124, 987) : rand(24, 98); b = rand(3, 9); return { a:a, b:b, answer:a * b }; }
-  a = rand(13, 49); b = rand(12, 29);
+  a = rand(13, 49);
+  /* Sin cero en las unidades: así la primera fila parcial también se practica. */
+  do { b = rand(12, 29); } while (b % 10 === 0);
   return { a:a, b:b, answer:a * b };
 }
 function makeRound(world, level){
@@ -424,8 +459,9 @@ function hintFor(world, level, q){
       : "Empieza por las unidades: " + ua + " × " + q.b + " = " + p + ". Después sigue con las decenas.";
   }
   var units = q.b % 10, tens = Math.floor(q.b / 10) * 10;
-  return "Hazlo en dos pasos: primero " + q.a + " × " + units + " = " + fmt(q.a * units)
-    + ". Después " + q.a + " × " + tens + " = " + fmt(q.a * tens) + ". Al final suma los dos resultados.";
+  return "Hazlo fila a fila: en la primera fila, " + q.a + " × " + units
+    + ". En la segunda fila, " + q.a + " × " + tens + ", con el cero ya puesto."
+    + " Al final suma las dos filas en la última.";
 }
 
 /* Explicación completa, columna a columna, para tras el tercer intento. */
@@ -478,9 +514,9 @@ function explainFor(world, level, q){
     }
   } else {
     var u = q.b % 10, t10 = Math.floor(q.b / 10) * 10;
-    steps.push("Primero multiplicas por las unidades: " + q.a + " × " + u + " = " + fmt(q.a * u) + ".");
-    steps.push("Después por las decenas: " + q.a + " × " + t10 + " = " + fmt(q.a * t10) + ".");
-    steps.push("Al final sumas los dos resultados: " + fmt(q.a * u) + " + " + fmt(q.a * t10) + " = " + fmt(q.answer) + ".");
+    steps.push("En la primera fila multiplicas por las unidades: " + q.a + " × " + u + " = " + fmt(q.a * u) + ".");
+    steps.push("En la segunda fila multiplicas por las decenas: " + q.a + " × " + t10 + " = " + fmt(q.a * t10) + ", con el cero ya puesto.");
+    steps.push("En la fila de la suma sumas las dos filas: " + fmt(q.a * u) + " + " + fmt(q.a * t10) + " = " + fmt(q.answer) + ".");
   }
   return steps;
 }
@@ -488,45 +524,167 @@ function explainFor(world, level, q){
 var PRAISE = ["¡Muy bien!", "¡Genial!", "¡Eso es!", "¡Perfecto!", "¡Qué bien lo haces!"];
 
 /* --------------------------------- Jugar --------------------------------- */
-function startRound(info, level){
-  round = {
-    info: info, level: level, questions: makeRound(info.id, level),
-    index: 0, input: "", attempts: 0, feedback: "none", hint: false,
-    stars: 0, finished: false, counted: false
-  };
-  view = { kind:"play", world:info.id };
-  render();
+/* Filas que hay que escribir. En las multiplicaciones de nivel 3 son tres:
+   el producto por las unidades, el producto por las decenas (con el cero
+   ya puesto y fijo) y la fila de la suma. En el resto, una sola fila. */
+function isTwoDigitMult(info, level){
+  return info.id === "multiplicaciones" && level === 3;
+}
+function rowDefs(info, level, q){
+  if (!isTwoDigitMult(info, level)) {
+    return [{ kind:"answer", name:"del resultado", label:"", labelClass:"",
+      value:String(q.answer), fixed:[] }];
+  }
+  var units = q.b % 10, tens = Math.floor(q.b / 10) * 10;
+  var partial2 = String(q.a * tens);
+  return [
+    { kind:"partial1", name:"de la primera fila", label:"", labelClass:"",
+      value:String(q.a * units), fixed:[] },
+    { kind:"partial2", name:"de la segunda fila", label:"+", labelClass:"sign",
+      value:partial2,
+      fixed:partial2.split("").map(function(_, i){ return i === partial2.length - 1; }) },
+    { kind:"sum", name:"de la fila de la suma", label:"Suma", labelClass:"word",
+      value:String(q.answer), fixed:[], ruleBefore:true }
+  ];
 }
 function currentQ(){ return round.questions[round.index]; }
 function solved(){ return round.feedback === "correct" || round.feedback === "shown"; }
 
+/* Orden en el que se completan las casillas: fila a fila, y dentro de cada
+   fila de derecha a izquierda, como se hace la operación en columna. */
+function flowCells(){
+  var flow = [];
+  round.rows.forEach(function(row, r){
+    for (var c = row.value.length - 1; c >= 0; c--) {
+      if (!row.fixed[c]) flow.push({ r:r, c:c });
+    }
+  });
+  return flow;
+}
+function setupQuestionState(){
+  var q = currentQ();
+  round.rows = rowDefs(round.info, round.level, q);
+  round.cells = round.rows.map(function(row){
+    return row.value.split("").map(function(d, i){ return row.fixed[i] ? d : ""; });
+  });
+  round.width = Math.max(String(q.a).length, String(q.b).length);
+  round.rows.forEach(function(row){
+    round.width = Math.max(round.width, row.value.length);
+  });
+  round.focus = flowCells()[0];
+  round.wrongRow = -1;
+}
+function startRound(info, level){
+  round = {
+    info: info, level: level, questions: makeRound(info.id, level),
+    index: 0, rows:null, cells:null, width:0, focus:null, wrongRow:-1,
+    attempts: 0, feedback: "none", hint: false,
+    stars: 0, finished: false, counted: false
+  };
+  setupQuestionState();
+  view = { kind:"play", world:info.id };
+  render();
+}
+function allFilled(){
+  return round.cells.every(function(row){
+    return row.every(function(d){ return d !== ""; });
+  });
+}
+function focusFlowIndex(){
+  var flow = flowCells();
+  for (var i = 0; i < flow.length; i++) {
+    if (flow[i].r === round.focus.r && flow[i].c === round.focus.c) return i;
+  }
+  return -1;
+}
+function clearWrong(){
+  if (round.feedback === "wrong") {
+    round.feedback = "none";
+    round.wrongRow = -1;
+  }
+}
 function pressDigit(d){
   if (!round || round.finished || solved()) return;
-  var len = String(currentQ().answer).length;
-  if (round.input.length >= len) return;
-  round.input = round.input === "0" ? d : round.input + d;
-  if (round.feedback === "wrong") round.feedback = "none";
+  round.cells[round.focus.r][round.focus.c] = d;
+  clearWrong();
+  var flow = flowCells(), i = focusFlowIndex();
+  if (i >= 0 && i < flow.length - 1) round.focus = flow[i + 1];
   renderPlay();
 }
 function pressDelete(){
   if (!round || round.finished || solved()) return;
-  round.input = round.input.slice(0, -1);
-  if (round.feedback === "wrong") round.feedback = "none";
+  if (round.cells[round.focus.r][round.focus.c] !== "") {
+    round.cells[round.focus.r][round.focus.c] = "";
+  } else {
+    var flow = flowCells(), i = focusFlowIndex();
+    if (i > 0) {
+      round.focus = flow[i - 1];
+      round.cells[round.focus.r][round.focus.c] = "";
+    }
+  }
+  clearWrong();
+  renderPlay();
+}
+/* Tocar una casilla la marca como la que se va a escribir. Sin repintar
+   cuando el foco llega con el tabulador, para no perderlo. */
+function selectCell(r, c, repaint){
+  if (!round || round.finished || solved()) return;
+  if (round.rows[r].fixed[c]) return;
+  round.focus = { r:r, c:c };
+  if (repaint) { renderPlay(); return; }
+  app.querySelectorAll("[data-cell]").forEach(function(btn){
+    var active = Number(btn.getAttribute("data-row")) === r
+      && Number(btn.getAttribute("data-col")) === c;
+    btn.classList.toggle("focused", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+function moveFocus(dr, dc){
+  if (!round || round.finished || solved()) return;
+  var r = round.focus.r, c = round.focus.c;
+  if (dc !== 0) {
+    var next = c + dc;
+    while (next >= 0 && next < round.rows[r].value.length && round.rows[r].fixed[next]) next += dc;
+    if (next >= 0 && next < round.rows[r].value.length) round.focus = { r:r, c:next };
+  } else if (dr !== 0) {
+    var target = r + dr;
+    if (target < 0 || target >= round.rows.length) return;
+    var absCol = (round.width - round.rows[r].value.length) + c;
+    var offset = round.width - round.rows[target].value.length;
+    var best = -1, bestDist = Infinity;
+    for (var i = 0; i < round.rows[target].value.length; i++) {
+      if (round.rows[target].fixed[i]) continue;
+      var dist = Math.abs(offset + i - absCol);
+      if (dist < bestDist) { bestDist = dist; best = i; }
+    }
+    if (best >= 0) round.focus = { r:target, c:best };
+  }
   renderPlay();
 }
 function checkAnswer(){
-  if (!round || solved() || round.input === "") return;
-  var q = currentQ();
-  if (Number(round.input) === q.answer) {
+  if (!round || solved() || !allFilled()) return;
+  var wrong = -1;
+  round.rows.forEach(function(row, r){
+    if (wrong < 0 && round.cells[r].join("") !== row.value) wrong = r;
+  });
+  if (wrong < 0) {
     /* La estrella solo se gana acertando a la primera. */
     if (round.attempts === 0) round.stars += 1;
     round.feedback = "correct";
+    round.wrongRow = -1;
   } else {
     round.attempts += 1;
-    if (round.attempts >= 3) round.feedback = "shown";
-    else {
+    round.wrongRow = wrong;
+    if (round.attempts >= 3) {
+      round.feedback = "shown";
+    } else {
       round.feedback = "wrong";
       if (round.attempts >= 2) round.hint = true;
+      /* El foco va a la fila que hay que revisar, a sus unidades. */
+      var flow = flowCells();
+      for (var i = 0; i < flow.length; i++) {
+        if (flow[i].r === wrong) { round.focus = flow[i]; break; }
+      }
     }
   }
   renderPlay();
@@ -542,10 +700,65 @@ function nextQuestion(){
     round.finished = true;
   } else {
     round.index += 1;
-    round.input = ""; round.attempts = 0; round.feedback = "none"; round.hint = false;
+    round.attempts = 0; round.feedback = "none"; round.hint = false;
+    setupQuestionState();
   }
   renderPlay();
   window.scrollTo(0, 0);
+}
+
+/* La operación en columna con sus casillas, todo en la misma rejilla para
+   que cada cifra quede debajo de su columna. */
+function operationGrid(info, q, isSolved){
+  var twoDigit = isTwoDigitMult(info, round.level);
+  var labelWidth = twoDigit ? "3.4rem" : "2.6rem";
+  var html = '<div class="opgrid" style="--world:' + info.color
+    + ';grid-template-columns:' + labelWidth + ' repeat(' + round.width + ',var(--cell))"'
+    + ' role="group" aria-label="' + fmt(q.a) + " " + info.sign + " " + fmt(q.b) + '">';
+  function operandRow(label, cls, n){
+    var digits = String(n).split("");
+    var h = '<span aria-hidden="true" class="oplabel ' + cls + '">' + label + '</span>';
+    for (var i = 0; i < round.width - digits.length; i++) {
+      h += '<span aria-hidden="true" class="opdigit">&nbsp;</span>';
+    }
+    digits.forEach(function(d){
+      h += '<span aria-hidden="true" class="opdigit">' + d + '</span>';
+    });
+    return h;
+  }
+  html += operandRow("", "", q.a)
+    + operandRow(info.sign, "sign", q.b)
+    + '<div aria-hidden="true" class="oprule"></div>';
+  round.rows.forEach(function(row, r){
+    if (row.ruleBefore) html += '<div aria-hidden="true" class="oprule"></div>';
+    html += '<span aria-hidden="true" class="oplabel ' + row.labelClass + '">' + row.label + '</span>';
+    for (var i = 0; i < round.width - row.value.length; i++) {
+      html += '<span aria-hidden="true"></span>';
+    }
+    row.value.split("").forEach(function(correctDigit, c){
+      var place = PLACES[row.value.length - 1 - c] || "siguiente columna";
+      if (row.fixed[c]) {
+        html += '<span class="slot fixed" role="img" aria-label="Cero ya puesto en las '
+          + place + " " + row.name + '">' + correctDigit + '</span>';
+        return;
+      }
+      if (isSolved) {
+        html += '<span aria-hidden="true" class="slot filled">' + correctDigit + '</span>';
+        return;
+      }
+      var digit = round.cells[r][c];
+      var focused = round.focus.r === r && round.focus.c === c;
+      var classes = "slot" + (digit ? " filled" : "") + (focused ? " focused" : "")
+        + (round.feedback === "wrong" && round.wrongRow === r ? " shake" : "");
+      var label = "Casilla de las " + place + " " + row.name + ", "
+        + (digit ? "con el número " + digit : "vacía")
+        + (focused ? ". Es la casilla seleccionada" : ". Tócala para escribir en ella");
+      html += '<button type="button" class="' + classes + '" data-cell="1" data-row="' + r
+        + '" data-col="' + c + '" aria-pressed="' + (focused ? "true" : "false")
+        + '" aria-label="' + label + '">' + digit + '</button>';
+    });
+  });
+  return html + '</div>';
 }
 
 function renderPlay(){
@@ -574,7 +787,6 @@ function renderPlay(){
   }
 
   var q = currentQ();
-  var answerLen = String(q.answer).length;
   var isSolved = solved();
   var praise = PRAISE[round.index % PRAISE.length];
 
@@ -591,21 +803,8 @@ function renderPlay(){
   html += '</div>'
     + '<section class="card" style="margin-top:1rem;padding:1.25rem 1rem">'
     + '<div style="display:flex;justify-content:center">'
-    + columnOp(q.a, q.b, info.sign, info.color, isSolved ? String(q.answer) : "", -1, true, isSolved)
+    + operationGrid(info, q, isSolved)
     + '</div>';
-
-  if (!isSolved) {
-    var typed = round.input;
-    while (typed.length < answerLen) typed = " " + typed;
-    html += '<div style="margin-top:.25rem;display:flex;justify-content:center" aria-label="Tu respuesta: ' + (round.input || "vacía") + '">'
-      + '<div style="display:flex;gap:.375rem">';
-    for (var i = 0; i < answerLen; i++) {
-      var ch = typed.charAt(i).trim();
-      html += '<span aria-hidden="true" class="slot' + (round.feedback === "wrong" ? " shake" : "") + '"'
-        + (ch ? ' style="border:3px solid ' + info.color + '"' : '') + '>' + ch + '</span>';
-    }
-    html += '</div></div>';
-  }
 
   html += '<div style="margin-top:1rem;min-height:3.5rem;text-align:center" role="status" aria-live="polite">';
   if (round.feedback === "correct") {
@@ -616,7 +815,17 @@ function renderPlay(){
       html += '<p style="margin:.25rem 0 0;color:var(--dim)">Lo has conseguido intentándolo otra vez. ¡Así se aprende!</p>';
     }
   } else if (round.feedback === "wrong") {
-    html += '<p style="margin:0;font-size:1.125rem;font-weight:800">Casi. No pasa nada: míralo con calma e inténtalo otra vez.</p>';
+    var wrongMsg = "Casi. No pasa nada: míralo con calma e inténtalo otra vez.";
+    if (isTwoDigitMult(info, round.level)) {
+      if (round.wrongRow === 0) {
+        wrongMsg = "Casi. Revisa la primera fila: ahí va " + q.a + " × " + (q.b % 10) + ".";
+      } else if (round.wrongRow === 1) {
+        wrongMsg = "Casi. Revisa la segunda fila: ahí va " + q.a + " × " + (Math.floor(q.b / 10) * 10) + ".";
+      } else if (round.wrongRow === 2) {
+        wrongMsg = "Las dos filas de arriba están bien. Revisa la fila de la suma: suma las dos filas.";
+      }
+    }
+    html += '<p style="margin:0;font-size:1.125rem;font-weight:800">' + wrongMsg + '</p>';
   } else if (round.feedback === "shown") {
     html += '<p style="margin:0;font-size:1.125rem;font-weight:800">No pasa nada. Vamos a verlo despacio, paso a paso:</p>'
       + '<div style="margin:.75rem auto 0;max-width:28rem;text-align:left;border-radius:1rem;padding:.75rem 1rem;background:var(--hint-bg);color:var(--hint-text);font-weight:700">';
@@ -626,7 +835,13 @@ function renderPlay(){
     html += '<p style="margin:.75rem 0 0;font-size:1.125rem;font-weight:800">'
       + fmt(q.a) + " " + info.sign + " " + fmt(q.b) + " = " + fmt(q.answer) + ". La próxima saldrá mejor.</p></div>";
   } else if (!round.hint) {
-    html += '<p style="margin:0;font-size:1.125rem;color:var(--dim)">Escribe el resultado con el teclado de abajo.</p>';
+    var instruction = isTwoDigitMult(info, round.level)
+      ? "Primera fila: " + q.a + " × " + (q.b % 10) + ". Segunda fila: " + q.a + " × "
+        + (Math.floor(q.b / 10) * 10) + ", con el cero ya puesto. Al final, suma las dos filas. "
+        + "Toca la casilla que quieras: la amarilla es donde escribes."
+      : "Toca la casilla que quieras y escribe con el teclado de abajo. "
+        + "La casilla amarilla es donde escribes; puedes empezar por las unidades, a la derecha.";
+    html += '<p style="margin:0 auto;max-width:28rem;font-size:1.125rem;color:var(--dim)">' + instruction + '</p>';
   }
   if (round.hint && !isSolved) {
     html += '<p style="margin:0 auto;max-width:28rem;border-radius:1rem;padding:.75rem 1rem;text-align:left;font-weight:800;background:var(--hint-bg);color:var(--hint-text)">'
@@ -645,7 +860,7 @@ function renderPlay(){
       + '<button type="button" id="delBtn" class="key" aria-label="Borrar el último número" style="font-size:1.5rem">⌫</button>'
       + '</div>'
       + '<button type="button" id="checkBtn" class="bigbtn" aria-label="Comprobar mi respuesta"'
-      + (round.input === "" ? " disabled" : "")
+      + (allFilled() ? "" : " disabled")
       + ' style="margin:1rem auto 0;max-width:24rem;background:' + info.color + '">Comprobar</button>';
   } else {
     var last = round.index + 1 >= round.questions.length;
@@ -659,6 +874,12 @@ function renderPlay(){
     view = { kind:"world", world:info.id }; render();
   });
   if (!isSolved) {
+    app.querySelectorAll("[data-cell]").forEach(function(btn){
+      var r = Number(btn.getAttribute("data-row"));
+      var c = Number(btn.getAttribute("data-col"));
+      btn.addEventListener("click", function(){ selectCell(r, c, true); });
+      btn.addEventListener("focus", function(){ selectCell(r, c, false); });
+    });
     app.querySelectorAll("[data-digit]").forEach(function(btn){
       btn.addEventListener("click", function(){ pressDigit(btn.getAttribute("data-digit")); });
     });
@@ -676,7 +897,11 @@ function renderPlay(){
 document.addEventListener("keydown", function(e){
   if (view.kind !== "play" || !round || round.finished) return;
   if (/^[0-9]$/.test(e.key)) pressDigit(e.key);
-  else if (e.key === "Backspace") pressDelete();
+  else if (e.key === "Backspace") { e.preventDefault(); pressDelete(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); moveFocus(0, -1); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); moveFocus(0, 1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); moveFocus(-1, 0); }
+  else if (e.key === "ArrowDown") { e.preventDefault(); moveFocus(1, 0); }
   else if (e.key === "Enter") { if (solved()) nextQuestion(); else checkAnswer(); }
 });
 
